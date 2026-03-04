@@ -1,0 +1,119 @@
+version: 2
+
+models:
+  - name: int_outpatient_claims
+    description: |
+      Outpatient claims rolled up to the claim grain from `stg_outpatient_lines`.
+
+      Grain: one row per beneficiary + claim_id + claim_type.
+
+      Rollup logic:
+      - service dates: min(from), max(thru) across source rows
+      - paid amount: sum of `paid_amount` across source rows
+      - line_count: count of source rows per claim
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier.
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier.
+        data_tests: [not_null]
+      - name: claim_type
+        description: Constant identifying the claim domain (`outpatient`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [outpatient]
+      - name: service_from_date
+        description: Claim start/service date (min across source rows).
+      - name: service_thru_date
+        description: Claim end/service date (max across source rows).
+      - name: paid_amount
+        description: Total paid amount for the claim (sum across source rows).
+        data_tests: [not_null]
+      - name: has_bh_dx
+        description: True if any diagnosis code on any contributing outpatient row is BH (ICD-9 prefix 290–319).
+        data_tests: [not_null]
+      - name: line_count
+        description: Number of source rows contributing to this claim rollup.
+        data_tests: [not_null]
+
+  - name: int_inpatient_claims
+    description: |
+      Inpatient claims rolled up to the claim grain from `stg_inpatient_segments`.
+
+      Grain: one row per beneficiary + claim_id + claim_type.
+
+      Rollup logic:
+      - service/admit/discharge dates: min/max across segments
+      - utilization_day_count: max across segments
+      - paid amount: max across segments (avoids overcounting when payment varies by segment)
+      - segment_row_count: number of segments per claim
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier.
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier.
+        data_tests: [not_null]
+      - name: claim_type
+        description: Constant identifying the claim domain (`inpatient`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inpatient]
+      - name: service_from_date
+        description: Claim start/service date (min across segments).
+      - name: service_thru_date
+        description: Claim end/service date (max across segments).
+      - name: admit_date
+        description: Admission date (min across segments).
+      - name: discharge_date
+        description: Discharge date (max across segments).
+      - name: utilization_day_count
+        description: Utilization day count (max across segments).
+      - name: paid_amount
+        description: Claim paid amount (max across segments).
+        data_tests: [not_null]
+      - name: has_bh_dx
+        description: True if any diagnosis code on any contributing inpatient segment is BH (ICD-9 prefix 290–319), including the admitting diagnosis.
+        data_tests: [not_null]
+      - name: segment_row_count
+        description: Number of source segments contributing to this claim rollup.
+        data_tests: [not_null]
+
+  - name: int_claims_unified
+    description: |
+      Unified claims view across inpatient, outpatient, and carrier domains.
+
+      Grain: claim-level rows from each domain, concatenated with a `claim_type`
+      discriminator.
+
+      This provides a single “fact-like” feed of paid claims that downstream marts
+      can aggregate for service mix, PMPM, and utilization.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier.
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier (domain-specific).
+        data_tests: [not_null]
+      - name: claim_type
+        description: Claim domain (`inpatient`, `outpatient`, or `carrier`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inpatient, outpatient, carrier]
+      - name: service_from_date
+        description: Claim start/service date.
+      - name: service_thru_date
+        description: Claim end/service date.
+      - name: paid_amount
+        description: Paid amount for the claim within the claim domain.
+        data_tests: [not_null]
+      - name: has_bh_dx
+        description: True if the claim is BH-flagged based on diagnosis codes (ICD-9 prefix 290–319). This flag is computed within each claim domain and carried into this unified view.
+        data_tests: [not_null]

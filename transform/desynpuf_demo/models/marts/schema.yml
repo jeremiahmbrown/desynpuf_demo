@@ -1,0 +1,87 @@
+version: 2
+
+models:
+  - name: mart_member_year_pmpm_util
+    description: |
+      Member-year mart for PMPM and utilization.
+
+      Grain: one row per beneficiary per year (beneficiary_year_id).
+
+      This mart is designed to answer questions like:
+      - What is total paid PMPM by year?
+      - What share of paid dollars comes from inpatient vs outpatient vs professional (carrier) claims?
+      - What are claim counts per 1,000 member-months by service domain?
+
+      Denominator:
+      - `member_months_any` uses the greater of Part A and Part B covered months
+        as a conservative “any coverage” member-month denominator.
+
+      Behavioral health (BH) slice:
+      - `has_bh_dx` is defined as: any diagnosis code on the claim has a 3-digit ICD-9 prefix between 290 and 319.
+      - Paid amounts can be negative due to adjustments/reversals, so `bh_paid_share_of_total` uses a positive-paid denominator to keep the share interpretable.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier.
+        data_tests: [not_null]
+      - name: year
+        description: Calendar year for the member-year record.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [2008, 2009, 2010]
+      - name: beneficiary_year_id
+        description: Surrogate key for beneficiary-year (beneficiary_id + year).
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_beneficiary_summary')
+                field: beneficiary_year_id
+      - name: part_a_coverage_months
+        description: Total months covered in Part A within the year (0–12).
+        data_tests: [not_null]
+      - name: part_b_coverage_months
+        description: Total months covered in Part B within the year (0–12).
+        data_tests: [not_null]
+      - name: member_months_any
+        description: Member-month denominator for “any coverage” within the year (0–12).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      - name: inpatient_claims
+        description: Count of inpatient claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: outpatient_claims
+        description: Count of outpatient claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: carrier_claims
+        description: Count of carrier (professional) claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: inpatient_paid
+        description: Total paid dollars from inpatient claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: outpatient_paid
+        description: Total paid dollars from outpatient claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: carrier_paid
+        description: Total paid dollars from carrier claims for the beneficiary-year.
+        data_tests: [not_null]
+      - name: total_paid
+        description: Total paid dollars across all claim types for the beneficiary-year.
+        data_tests: [not_null]
+      - name: total_paid_pmpm
+        description: Total paid dollars divided by `member_months_any` (null if denominator is zero).
+      - name: bh_claims
+        description: Count of claims in the beneficiary-year with `has_bh_dx = true`.
+        data_tests: [not_null]
+      - name: bh_paid
+        description: Total paid dollars from BH-flagged claims in the beneficiary-year (net; can reflect negative adjustments).
+        data_tests: [not_null]
+      - name: bh_paid_pmpm
+        description: "`bh_paid` divided by `member_months_any` (null if denominator is zero)."
+      - name: bh_paid_share_of_total
+        description: Share of paid dollars attributable to BH claims, using positive-paid dollars only in both numerator and denominator (null if no positive paid dollars).

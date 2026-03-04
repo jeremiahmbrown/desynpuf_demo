@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: stg_beneficiary_summary
+    description: |
+      Beneficiary (member) summary staged across 2008–2010.
+
+      Grain: one row per beneficiary per year.
+
+      This is a key “denominator” input for PMPM/utilization work:
+      coverage month totals (Part A + Part B) tell us how many months the payer considers the member covered in that year.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier.
+        data_tests: [not_null]
+      - name: year
+        description: Calendar year of the summary record (2008–2010).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [2008, 2009, 2010]
+      - name: beneficiary_year_id
+        description: Surrogate key for beneficiary-year (beneficiary_id + year).
+        data_tests: [not_null, unique]
+      - name: part_a_coverage_months
+        description: Total months covered in Part A within the year (0–12).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      - name: part_b_coverage_months
+        description: Total months covered in Part B within the year (0–12).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      - name: hmo_coverage_months
+        description: Total months covered under an HMO-style plan within the year (0–12), where present.

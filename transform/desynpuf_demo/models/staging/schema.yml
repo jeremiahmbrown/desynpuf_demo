@@ -1,0 +1,116 @@
+version: 2
+
+models:
+  - name: stg_outpatient_lines
+    description: |
+      Outpatient claims staged from the raw DE-SynPUF outpatient claims table.
+
+      Grain: one row per source record (line-ish). The raw data can contain
+      multiple rows per `claim_id`, so this staging model intentionally stays at
+      the raw grain and performs only light typing/standardization.
+
+      Downstream, `int_outpatient_claims` rolls these rows up to a claim-level
+      dataset for utilization and PMPM-style analysis.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier (DESYNPUF_ID).
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier (CLM_ID). Not necessarily unique at this staging grain.
+        data_tests: [not_null]
+      - name: claim_type
+        description: Constant identifying the claim domain (`outpatient`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [outpatient]
+      - name: service_from_date
+        description: Claim start/service date parsed from `CLM_FROM_DT`.
+        data_tests:
+          - not_null:
+              config:
+                where: "trim(coalesce(CLM_FROM_DT, '')) <> ''"
+      - name: service_thru_date
+        description: Claim end/service date parsed from `CLM_THRU_DT`.
+      - name: paid_amount
+        description: Paid amount for this source record parsed from `CLM_PMT_AMT`.
+      - name: has_bh_dx
+        description: True if any diagnosis code on the outpatient record is BH (ICD-9 prefix 290–319).
+        data_tests: [not_null]
+
+  - name: stg_inpatient_segments
+    description: |
+      Inpatient claims staged from the raw DE-SynPUF inpatient claims table.
+
+      Grain: one row per source record (segment). The raw inpatient file can
+      contain multiple rows per `claim_id` (via `SEGMENT`), and some fields can
+      be sparsely populated in non-primary segments. This staging model keeps
+      the raw grain and standardizes key fields.
+
+      Downstream, `int_inpatient_claims` rolls segments up to the claim grain.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier (DESYNPUF_ID).
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier (CLM_ID). Not unique at this staging grain.
+        data_tests: [not_null]
+      - name: claim_type
+        description: Constant identifying the claim domain (`inpatient`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inpatient]
+      - name: service_from_date
+        description: Claim start/service date parsed from `CLM_FROM_DT` (may be null on non-primary segments).
+      - name: service_thru_date
+        description: Claim end/service date parsed from `CLM_THRU_DT` (may be null on non-primary segments).
+      - name: admit_date
+        description: Admission date parsed from `CLM_ADMSN_DT` (may be null on non-primary segments).
+      - name: discharge_date
+        description: Discharge date parsed from `NCH_BENE_DSCHRG_DT` (may be null on non-primary segments).
+      - name: utilization_day_count
+        description: Utilization day count parsed from `CLM_UTLZTN_DAY_CNT`, where present.
+      - name: paid_amount
+        description: Claim payment amount parsed from `CLM_PMT_AMT` (may vary by segment in rare cases).
+      - name: has_bh_dx
+        description: True if any diagnosis code on the inpatient segment is BH (ICD-9 prefix 290–319), including the admitting diagnosis.
+        data_tests: [not_null]
+
+  - name: stg_carrier_claims
+    description: |
+      Carrier (professional/physician-supplier) claims staged from the raw DE-SynPUF
+      carrier claim files (A and B), unioned together.
+
+      Grain: one row per claim record.
+
+      The raw carrier files store payment information across repeated “line” columns
+      (e.g., `LINE_NCH_PMT_AMT_1` … `LINE_NCH_PMT_AMT_13`). This staging model
+      computes a single `paid_amount` by summing those line payment columns.
+    columns:
+      - name: beneficiary_id
+        description: Synthetic beneficiary identifier (DESYNPUF_ID).
+        data_tests: [not_null]
+      - name: claim_id
+        description: Claim identifier (CLM_ID).
+        data_tests: [not_null]
+      - name: claim_type
+        description: Constant identifying the claim domain (`carrier`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [carrier]
+      - name: service_from_date
+        description: Claim start/service date parsed from `CLM_FROM_DT`.
+        data_tests: [not_null]
+      - name: service_thru_date
+        description: Claim end/service date parsed from `CLM_THRU_DT`.
+      - name: paid_amount
+        description: Total paid amount computed as the sum of line payment amounts.
+        data_tests: [not_null]
+      - name: has_bh_dx
+        description: True if any claim-level diagnosis code on the carrier claim is BH (ICD-9 prefix 290–319).
+        data_tests: [not_null]

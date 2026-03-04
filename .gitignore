@@ -1,0 +1,21 @@
+# Local Python environment
+transform/.venv/
+**/__pycache__/
+*.py[cod]
+
+# dbt generated artifacts
+transform/logs/
+transform/desynpuf_demo/target/
+transform/desynpuf_demo/logs/
+transform/desynpuf_demo/dbt_packages/
+
+# Local warehouse and raw source extracts
+warehouse/*.duckdb
+warehouse/*.duckdb-wal
+data/raw/
+
+# Local editor/session files
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store

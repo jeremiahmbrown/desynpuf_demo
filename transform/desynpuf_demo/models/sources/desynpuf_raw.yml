@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: desynpuf_raw
+    schema: raw
+    tables:
+      - name: beneficiary_summary_2008
+      - name: beneficiary_summary_2009
+      - name: beneficiary_summary_2010
+      - name: inpatient_claims_2008_2010
+      - name: outpatient_claims_2008_2010
+      - name: carrier_claims_a_2008_2010
+      - name: carrier_claims_b_2008_2010
+      - name: pde_2008_2010
